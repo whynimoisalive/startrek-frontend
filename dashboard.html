@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description"
+    content="StarTrek Dashboard — Interactive surface AQI and HCHO hotspot map of India with real-time satellite data visualization.">
+  <title>StarTrek — Air Quality Command Center</title>
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='40' fill='%231d1d1f'/></svg>">
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+
+  <!-- App CSS -->
+  <link rel="stylesheet" href="css/global.css">
+  <link rel="stylesheet" href="css/dashboard.css">
+</head>
+
+<body>
+
+  <div class="dashboard">
+
+    <!-- ========== TOP BAR ========== -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <a href="index.html" class="topbar-logo">
+          <div class="topbar-logo-icon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+          </div>
+          StarTrek
+        </a>
+        <div class="topbar-divider"></div>
+        <span class="topbar-title">Air Quality Command Center</span>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="control-group">
+          <span class="control-label">Date</span>
+          <input type="date" class="control-input" id="date-picker" value="2025-11-01">
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Pollutant</span>
+          <select class="control-select" id="pollutant-select">
+            <option value="aqi" selected>AQI (Composite)</option>
+            <option value="pm25">PM2.5</option>
+            <option value="pm10">PM10</option>
+            <option value="no2">NO₂</option>
+            <option value="so2">SO₂</option>
+            <option value="co">CO</option>
+            <option value="o3">O₃</option>
+            <option value="hcho">HCHO</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="topbar-status">
+          <div class="status-dot"></div>
+          <span>Live</span>
+          <span id="live-time" class="mono" style="margin-left:4px;">--:--:--</span>
+        </div>
+        <a href="index.html" class="topbar-home-link">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+            <polyline points="9 22 9 12 15 12 15 22" />
+          </svg>
+          Home
+        </a>
+      </div>
+    </header>
+
+    <!-- ========== MAP ========== -->
+    <div class="map-area">
+      <div id="map"></div>
+
+      <!-- Layer toggles -->
+      <div class="map-layers">
+        <button class="layer-toggle active" data-layer="aqi" id="toggle-aqi">
+          <span class="layer-toggle-dot" style="background:#1d1d1f;"></span>
+          AQI Heatmap
+        </button>
+        <button class="layer-toggle" data-layer="hcho" id="toggle-hcho">
+          <span class="layer-toggle-dot" style="background:#636366;"></span>
+          HCHO Hotspots
+        </button>
+        <button class="layer-toggle" data-layer="fire" id="toggle-fire">
+          <span class="layer-toggle-dot" style="background:#3a3a3c;"></span>
+          Fire Overlay
+        </button>
+      </div>
+
+      <!-- Map legend -->
+      <div class="map-legend" id="map-legend">
+        <div class="map-legend-title">AQI Scale</div>
+        <div class="legend-scale">
+          <div class="legend-item">
+            <div class="legend-color" style="background:#d2d2d7;"></div>
+            <span>Good (0–50)</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-color" style="background:#aeaeb2;"></div>
+            <span>Satisfactory (51–100)</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-color" style="background:#8e8e93;"></div>
+            <span>Moderate (101–200)</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-color" style="background:#636366;"></div>
+            <span>Poor (201–300)</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-color" style="background:#3a3a3c;"></div>
+            <span>Very Poor (301–400)</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-color" style="background:#1d1d1f;"></div>
+            <span>Severe (400+)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== SIDEBAR ========== -->
+    <aside class="sidebar">
+
+      <!-- AQI Summary -->
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">
+          <span>Station Summary</span>
+        </div>
+        <div class="aqi-summary">
+          <div class="aqi-card good">
+            <div class="aqi-card-value" id="aqi-good-count">0</div>
+            <div class="aqi-card-label">Good / Sat.</div>
+          </div>
+          <div class="aqi-card moderate">
+            <div class="aqi-card-value" id="aqi-mod-count">0</div>
+            <div class="aqi-card-label">Moderate</div>
+          </div>
+          <div class="aqi-card poor">
+            <div class="aqi-card-value" id="aqi-poor-count">0</div>
+            <div class="aqi-card-label">Poor</div>
+          </div>
+          <div class="aqi-card severe">
+            <div class="aqi-card-value" id="aqi-severe-count">0</div>
+            <div class="aqi-card-label">V.Poor / Severe</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Model Metrics -->
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">
+          <span>Model Performance</span>
+        </div>
+        <div class="metrics-row">
+          <div class="metric-gauge">
+            <div class="metric-gauge-value" id="metric-rmse">—</div>
+            <div class="metric-gauge-label">RMSE</div>
+            <div class="metric-gauge-bar">
+              <div class="metric-gauge-fill" id="rmse-fill" style="width:0%;"></div>
+            </div>
+          </div>
+          <div class="metric-gauge">
+            <div class="metric-gauge-value" id="metric-r2">—</div>
+            <div class="metric-gauge-label">R²</div>
+            <div class="metric-gauge-bar">
+              <div class="metric-gauge-fill" id="r2-fill" style="width:0%;"></div>
+            </div>
+          </div>
+          <div class="metric-gauge">
+            <div class="metric-gauge-value" id="metric-mae">—</div>
+            <div class="metric-gauge-label">MAE</div>
+            <div class="metric-gauge-bar">
+              <div class="metric-gauge-fill" id="mae-fill" style="width:0%;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Time Series Chart -->
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">
+          <span>Station Time Series</span>
+        </div>
+        <div class="chart-container">
+          <div class="chart-header">
+            <div class="chart-title">PM2.5 — Predicted vs Observed</div>
+            <div class="chart-legend-inline">
+              <div class="chart-legend-item">
+                <div class="chart-legend-dot" style="background:#1d1d1f;"></div>
+                <span>Observed</span>
+              </div>
+              <div class="chart-legend-item">
+                <div class="chart-legend-dot" style="background:#86868b;"></div>
+                <span>Predicted</span>
+              </div>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="timeseries-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Station Selector -->
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">
+          <span>CPCB Stations</span>
+        </div>
+        <div class="station-selector">
+          <div class="station-list" id="station-list">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- ========== BOTTOM PANEL ========== -->
+    <div class="bottom-panel">
+
+      <!-- Source Regions -->
+      <div class="bottom-card">
+        <div class="bottom-card-title">
+          HCHO Source Regions
+        </div>
+        <div class="source-regions">
+          <div class="source-region-item">
+            <span>Punjab Stubble</span>
+            <div class="source-region-bar">
+              <div class="source-region-fill" style="width:92%;"></div>
+            </div>
+          </div>
+          <div class="source-region-item">
+            <span>Haryana Burning</span>
+            <div class="source-region-bar">
+              <div class="source-region-fill" style="width:85%;"></div>
+            </div>
+          </div>
+          <div class="source-region-item">
+            <span>UP Sugarcane</span>
+            <div class="source-region-bar">
+              <div class="source-region-fill" style="width:68%;"></div>
+            </div>
+          </div>
+          <div class="source-region-item">
+            <span>Jharkhand Fires</span>
+            <div class="source-region-bar">
+              <div class="source-region-fill" style="width:55%;"></div>
+            </div>
+          </div>
+          <div class="source-region-item">
+            <span>Central India</span>
+            <div class="source-region-bar">
+              <div class="source-region-fill" style="width:42%;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Seasonal Calendar -->
+      <div class="bottom-card">
+        <div class="bottom-card-title">
+          HCHO Seasonal Intensity
+        </div>
+        <div class="season-strip" id="season-calendar">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- What-If Scenario -->
+      <div class="bottom-card">
+        <div class="bottom-card-title">
+          What-If Scenario
+        </div>
+        <div class="whatif-controls">
+          <div class="whatif-slider-group">
+            <div class="whatif-slider-label">
+              <span>Fire intensity multiplier</span>
+              <span class="whatif-slider-value" id="fire-multiplier-value">1×</span>
+            </div>
+            <input type="range" class="whatif-slider" id="fire-multiplier" min="0.5" max="3" step="0.1" value="1">
+          </div>
+          <div class="whatif-slider-group">
+            <div class="whatif-slider-label">
+              <span>Wind speed</span>
+              <span class="whatif-slider-value" id="wind-speed-value">5 m/s</span>
+            </div>
+            <input type="range" class="whatif-slider" id="wind-speed" min="1" max="15" step="0.5" value="5">
+          </div>
+          <button class="whatif-btn" id="whatif-simulate">Run Scenario</button>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <!-- Dashboard JS -->
+  <script src="js/dashboard.js"></script>
+
+</body>
+
+</html>
